@@ -1,0 +1,50 @@
+name: Build Mod from ZIP
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and unzip mod archive
+        run: |
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP файл не найден в корне репозитория!"
+            exit 1
+          fi
+          echo "Распаковываю: $ZIP"
+          mkdir -p build_src
+          unzip -o "$ZIP" -d build_src
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build JAR
+        run: |
+          GRADLE_FILE=$(find build_src -name "build.gradle" | head -n 1)
+          MOD_DIR=$(dirname "$GRADLE_FILE")
+          echo "Собираю проект из: $MOD_DIR"
+          cd "$MOD_DIR"
+          gradle build --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/out_jar"
+          cp build/libs/horrorfactory-*.jar "$GITHUB_WORKSPACE/out_jar/"
+
+      - name: Upload built JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: horrorfactory-jar
+          path: out_jar/*.jar
